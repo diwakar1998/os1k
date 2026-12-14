@@ -6,12 +6,6 @@ struct sbiret {
     long value;
 };
 
-#define PANIC(fmt, ...)                                                        \
-    do {                                                                       \
-        printf("PANIC: %s:%d: " fmt "\n", __FILE__, __LINE__, ##__VA_ARGS__);  \
-        while (1) {}                                                           \
-    } while (0)
-
 struct trap_frame {
     uint32_t ra;
     uint32_t gp;
@@ -46,6 +40,18 @@ struct trap_frame {
     uint32_t sp;
 } __attribute__((packed));
 
+#define PROCS_MAX 8     // Max processes that are runnable
+
+#define PROC_UNUSED   0 // Unused PCB(Process Control Block)
+#define PROC_RUNNABLE 1 // Runnable Process
+
+struct process {
+    int pid;             // Process ID
+    int state;           // Process state: PROC_UNUSED or PROC_RUNNABLE
+    vaddr_t sp;          // Stack Pointer
+    uint8_t stack[8192]; // Kernel Stack
+};
+
 #define READ_CSR(reg)                                                          \
     ({                                                                         \
         unsigned long __tmp;                                                   \
@@ -57,4 +63,10 @@ struct trap_frame {
     do {                                                                       \
         uint32_t __tmp = (value);                                              \
         __asm__ __volatile__("csrw " #reg ", %0" ::"r"(__tmp));                \
+    } while (0)
+
+#define PANIC(fmt, ...)                                                        \
+    do {                                                                       \
+        printf("PANIC: %s:%d: " fmt "\n", __FILE__, __LINE__, ##__VA_ARGS__);  \
+        while (1) {}                                                           \
     } while (0)
