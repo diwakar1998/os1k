@@ -26,4 +26,10 @@ SECTIONS {
     . = ALIGN(4);
     . += 128 * 1024; /* 128kb */
     __stack_top = .;
+
+    /* Memory which will be handled by allocator*/
+    . = ALIGN(4096);       /* 4KB  aligned */
+    __free_ram = .;
+    . += 64 * 1024 * 1024; /* 64MB */
+    __free_ram_end =.;
 }
