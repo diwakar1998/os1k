@@ -31,17 +31,6 @@ void putchar(char ch){
     sbi_call(ch, 0, 0, 0, 0, 0, 0, 1 /* Console Putchar in OpenSBI will be invoked*/);
 }
 
-/*
-    Sets the mem pointed by buf with value of c for the span of size n
-*/
-void *memset(void *buf, char c, size_t n) {
-    uint8_t *p = (uint8_t *) buf;
-    while (n--){
-        *p++ = c;
-    }
-    return buf;
-}
-
 void kernel_main(void) {
     //Initializing bss section with 0
     memset(__bss, 0, (size_t) __bss_end - (size_t) __bss);

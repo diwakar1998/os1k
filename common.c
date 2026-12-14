@@ -64,3 +64,33 @@ void printf(const char *fmt, ...) {
 end:
     va_end(vargs);
 }
+
+void *memset(void *buf, char c, size_t n) {
+    uint8_t *_buf = (uint8_t *) buf;
+    while (n--) *_buf++ = c;
+    return buf;
+}
+
+void *memcpy(void *dst, const void *src, size_t n) {
+    uint8_t *_dst = (uint8_t *) dst;
+    const uint8_t *_src = (const uint8_t *) src;
+    while (n--) *_dst++ = *_src++;
+    return dst;
+}
+
+char *strcpy(char *dst, const char *src){
+    uint8_t *_dst = (uint8_t *) dst;
+    const uint8_t *_src = (const uint8_t *) src;
+    while (*src) *_dst++ = *_src++;
+    *_dst = '\0';
+    return dst;
+}
+
+int strcmp(const char *s1, const char *s2){
+    while (*s1 && *s2) {
+        if(*s1 != *s2) break;
+        s1++; s2++;
+    }
+
+    return *(unsigned char *)s1 - *(unsigned char *)s2;
+}
