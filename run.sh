@@ -13,7 +13,7 @@ mkdir -p $BUILD_DIR
 
 # Build the kernel
 $CC $CFLAGS -Wl,-Tkernel.ld -Wl,-Map=$BUILD_DIR/kernel.map -o $BUILD_DIR/kernel.elf \
-    kernel.c
+    kernel.c common.c
 
 # Start QEMU
 $QEMU -machine virt -bios default -nographic -serial mon:stdio --no-reboot \
