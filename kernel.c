@@ -7,6 +7,7 @@ typedef uint32_t size_t;
 
 extern char __bss[], __bss_end[], __stack_top[]; // Get the pointers of the respective sections
 extern char __free_ram[], __free_ram_end[];      // Allocator plays here
+extern char __kernel_base[];
 
 struct sbiret sbi_call(long arg0, long arg1, long arg2, long arg3, long arg4,
                        long arg5, long fid, long eid) {
@@ -181,6 +182,44 @@ __attribute__((naked)) void switch_context(uint32_t *prev_sp,
     );
 }
 
+/*
+ * Sv32 Two-Level Page Table Translation (32-bit vaddr -> 34-bit paddr):
+ *
+ *   vaddr: [ VPN[1] (10 bits) | VPN[0] (10 bits) | Offset (12 bits) ]
+ *   PTE:   [ PPN[1] (12 bits) | PPN[0] (10 bits) | RSW (2b) | Flags (8b) ]
+ *            \________ 22-bit PPN _______/                    (D A G U X W R V)
+ *
+ *   1. satp holds the root PPN of the Level-1 table (table1, 1024 x 4B = 4 KB).
+ *   2. table1[VPN[1]] holds the PPN of the Level-2 table (table0, 4 KB).
+ *      (Used only to locate table0 in RAM, then discarded.)
+ *   3. table0[VPN[0]] holds the PPN of the target 4 KB physical RAM page
+ *      plus permission flags (R/W/X/U/V) in the bottom 10 bits.
+ *   4. Final paddr = (table0_PPN << 12) | Offset.
+ *
+ * Note: PPN = paddr / PAGE_SIZE (strips the bottom 12 zero bits since pages
+ * are 4 KB-aligned), shifted left by 10 (<< 10) to leave room for RSW + flags.
+ */
+
+void map_page(uint32_t *table1, uint32_t vaddr, paddr_t paddr, uint32_t flags) {
+    if (!is_aligned(vaddr, PAGE_SIZE))
+        PANIC("unaligned vaddr %x", vaddr);
+
+    if (!is_aligned(paddr, PAGE_SIZE))
+        PANIC("unaligned paddr %x", paddr);
+
+    uint32_t vpn1 = (vaddr >> 22) & 0x3ff;
+    if ((table1[vpn1] & PAGE_V) == 0) {
+        // Create the non-existent 2nd level page table
+        uint32_t pt_paddr = alloc_pages(1);
+        table1[vpn1] = ((pt_paddr / PAGE_SIZE) << 10) | PAGE_V;
+    }
+
+    // Set the 2nd level page table entry to map the physical page
+    uint32_t vpn0 = (vaddr >> 12) & 0x3ff;
+    uint32_t *table0 = (uint32_t *) ((table1[vpn1] >> 10) * PAGE_SIZE);
+    table0[vpn0] = ((paddr / PAGE_SIZE) << 10) | flags | PAGE_V;
+}
+
 struct process procs[PROCS_MAX]; // All process control structures
 
 struct process *create_process(uint32_t pc) {
@@ -210,10 +249,17 @@ struct process *create_process(uint32_t pc) {
     *--sp = 0;                      // s0
     *--sp = (uint32_t) pc;          // ra // Process executable i.e task to be done by process
 
+    uint32_t *page_table = (uint32_t *) alloc_pages(1);
+    for (paddr_t paddr = (paddr_t) __kernel_base;
+        paddr < (paddr_t) __free_ram_end;
+        paddr += PAGE_SIZE) {
+        map_page(page_table, paddr, paddr, PAGE_R | PAGE_W | PAGE_X);
+    }
     // Initialize fields.
     proc->pid = i + 1;
     proc->state = PROC_RUNNABLE;
     proc->sp = (uint32_t) sp;
+    proc->page_table = page_table;
     return proc;
 }
 
@@ -240,6 +286,7 @@ void yield(void) {
     // processing
     if (next == current_proc) return;
 
+    // Saving the stack pointer of next proc(this is what will be running now)
     __asm__ __volatile__(
         "csrw sscratch, %[sscratch]\n"
         :
@@ -249,6 +296,18 @@ void yield(void) {
     // Context Switch
     struct process *prev = current_proc;
     current_proc = next;
+
+    // Save next proc pagetable 
+    __asm__ __volatile__(
+        "sfence.vma\n"
+        "csrw satp, %[satp]\n"
+        "sfence.vma\n"
+        "csrw sscratch, %[sscratch]\n"
+        :
+        // Don't forget the trailing comma!
+        : [satp] "r" (SATP_SV32 | ((uint32_t) next->page_table / PAGE_SIZE)),
+          [sscratch] "r" ((uint32_t) &next->stack[sizeof(next->stack)])
+    );
     switch_context(&prev->sp, &next->sp);
 }
 

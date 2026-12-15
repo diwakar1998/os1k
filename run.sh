@@ -17,4 +17,5 @@ $CC $CFLAGS -Wl,-Tkernel.ld -Wl,-Map=$BUILD_DIR/kernel.map -o $BUILD_DIR/kernel.
 
 # Start QEMU
 $QEMU -machine virt -bios default -nographic -serial mon:stdio --no-reboot \
+    -d unimp,guest_errors,int,cpu_reset -D $BUILD_DIR/qemu.log \
     -kernel $BUILD_DIR/kernel.elf

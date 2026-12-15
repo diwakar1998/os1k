@@ -1,6 +1,17 @@
 #pragma once
 #include "common.h"
 
+#define SATP_SV32 (1u << 31)
+#define PAGE_V    (1 << 0)   // "Valid" bit (entry is enabled)
+#define PAGE_R    (1 << 1)   // Readable
+#define PAGE_W    (1 << 2)   // Writable
+#define PAGE_X    (1 << 3)   // Executable
+#define PAGE_U    (1 << 4)   // User (accessible in user mode)
+
+#define PROCS_MAX 8     // Max processes that are runnable
+#define PROC_UNUSED   0 // Unused PCB(Process Control Block)
+#define PROC_RUNNABLE 1 // Runnable Process
+
 struct sbiret {
     long error;
     long value;
@@ -40,16 +51,12 @@ struct trap_frame {
     uint32_t sp;
 } __attribute__((packed));
 
-#define PROCS_MAX 8     // Max processes that are runnable
-
-#define PROC_UNUSED   0 // Unused PCB(Process Control Block)
-#define PROC_RUNNABLE 1 // Runnable Process
-
 struct process {
-    int pid;             // Process ID
-    int state;           // Process state: PROC_UNUSED or PROC_RUNNABLE
-    vaddr_t sp;          // Stack Pointer
-    uint8_t stack[8192]; // Kernel Stack
+    int pid;                // Process ID
+    int state;              // Process state: PROC_UNUSED or PROC_RUNNABLE
+    vaddr_t sp;             // Stack Pointer
+    uint32_t *page_table;   // Page table 1 pointer
+    uint8_t stack[8192];    // Kernel Stack
 };
 
 #define READ_CSR(reg)                                                          \
