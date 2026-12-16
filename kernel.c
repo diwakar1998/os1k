@@ -10,6 +10,9 @@ extern char __free_ram[], __free_ram_end[];      // Allocator plays here
 extern char __kernel_base[];
 extern char _binary_shell_bin_start[], _binary_shell_bin_size[];
 
+struct process *current_proc;   // Process that is currently running
+struct process *idle_proc;      // Idle process
+
 struct sbiret sbi_call(long arg0, long arg1, long arg2, long arg3, long arg4,
                        long arg5, long fid, long eid) {
     register long a0 __asm__("a0") = arg0;  // Args used for the 
@@ -34,12 +37,48 @@ void putchar(char ch){
     sbi_call(ch, 0, 0, 0, 0, 0, 0, 1 /* Console Putchar in OpenSBI will be invoked*/);
 }
 
+long getchar(void) {
+    struct sbiret ret = sbi_call(0, 0, 0, 0, 0, 0, 0, 2);
+    return ret.error;
+}
+
+void handle_syscall(struct trap_frame *f) {
+    switch (f->a3) {
+        case SYS_EXIT:
+            printf("process %d exited\n", current_proc->pid);
+            current_proc->state = PROC_EXITED;
+            yield();
+            PANIC("Wont hit here\n");
+            break;
+        case SYS_GETCHAR:
+            while (1) {
+                long ch = getchar();
+                if(ch >= 0) {
+                    f->a0 = ch;
+                    break;
+                }
+            }
+            yield();
+        case SYS_PUTCHAR:
+            putchar(f->a0);
+            break;
+        default:
+            PANIC("unexpected syscall a3=%x\n", f->a3);
+    }
+}
+
 void handle_trap(struct trap_frame *f) {
     uint32_t scause = READ_CSR(scause);
     uint32_t stval = READ_CSR(stval);
     uint32_t user_pc = READ_CSR(sepc);
-    (void) f; // To supress warnings
-    PANIC("unexpected trap scause=%x, stval=%x, sepc=%x\n", scause, stval, user_pc);
+    if (scause == SCAUSE_ECALL) { // Supervisor call made in U mode
+        handle_syscall(f);
+        user_pc += 4;
+    } else {
+        PANIC("unexpected trap scause=%x, stval=%x, sepc=%x\n", scause, stval, user_pc);
+    }
+
+    WRITE_CSR(sepc, user_pc);
 }
 
 __attribute__((naked))
@@ -297,9 +336,6 @@ void delay(void) {
         __asm__ __volatile__("nop"); // do nothing
     }
 }
-
-struct process *current_proc;   // Process that is currently running
-struct process *idle_proc;      // Idle process
 
 void yield(void) {
     // Search for a runnable process

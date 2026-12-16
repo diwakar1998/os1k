@@ -9,11 +9,14 @@
 #define PAGE_U    (1 << 4)   // User (accessible in user mode)
 
 #define PROCS_MAX 8          // Max processes that are runnable
-#define PROC_UNUSED   0      // Unused PCB(Process Control Block)
-#define PROC_RUNNABLE 1      // Runnable Process
+#define PROC_UNUSED     0      // Unused PCB(Process Control Block)
+#define PROC_RUNNABLE   1      // Runnable Process
+#define PROC_EXITED     2      // Dead Process
 
 #define USER_BASE 0x1000000
 #define SSTATUS_SPIE (1 << 5)
+
+#define SCAUSE_ECALL 8
 
 struct sbiret {
     long error;
@@ -80,3 +83,5 @@ struct process {
         printf("PANIC: %s:%d: " fmt "\n", __FILE__, __LINE__, ##__VA_ARGS__);  \
         while (1) {}                                                           \
     } while (0)
+
+void yield();
