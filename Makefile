@@ -13,7 +13,7 @@ USER_SRCS   = shell.c user.c common.c
 all: $(BUILD)/kernel.elf
 
 # 1. Build user shell ELF -> raw binary -> linkable object
-$(BUILD)/shell.elf: $(USER_SRCS) user.ld | $(BUILD)
+$(BUILD)/shell.elf: $(USER_SRCS) user.h common.h user.ld | $(BUILD)
 	$(CC) $(CFLAGS) -Wl,-Tuser.ld -Wl,-Map=$(BUILD)/shell.map -o $@ $(USER_SRCS)
 
 $(BUILD)/shell.bin: $(BUILD)/shell.elf
@@ -23,7 +23,7 @@ $(BUILD)/shell.bin.o: $(BUILD)/shell.bin
 	cd $(BUILD) && $(OBJCOPY) -Ibinary -Oelf32-littleriscv shell.bin shell.bin.o
 
 # 2. Build kernel ELF with embedded shell binary
-$(BUILD)/kernel.elf: $(KERNEL_SRCS) $(BUILD)/shell.bin.o kernel.ld | $(BUILD)
+$(BUILD)/kernel.elf: $(KERNEL_SRCS) kernel.h common.h $(BUILD)/shell.bin.o kernel.ld | $(BUILD)
 	$(CC) $(CFLAGS) -Wl,-Tkernel.ld -Wl,-Map=$(BUILD)/kernel.map -o $@ $(KERNEL_SRCS) $(BUILD)/shell.bin.o
 
 $(BUILD):
