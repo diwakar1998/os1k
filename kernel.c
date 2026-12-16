@@ -8,6 +8,7 @@ typedef uint32_t size_t;
 extern char __bss[], __bss_end[], __stack_top[]; // Get the pointers of the respective sections
 extern char __free_ram[], __free_ram_end[];      // Allocator plays here
 extern char __kernel_base[];
+extern char _binary_shell_bin_start[], _binary_shell_bin_size[];
 
 struct sbiret sbi_call(long arg0, long arg1, long arg2, long arg3, long arg4,
                        long arg5, long fid, long eid) {
@@ -37,7 +38,7 @@ void handle_trap(struct trap_frame *f) {
     uint32_t scause = READ_CSR(scause);
     uint32_t stval = READ_CSR(stval);
     uint32_t user_pc = READ_CSR(sepc);
-
+    (void) f; // To supress warnings
     PANIC("unexpected trap scause=%x, stval=%x, sepc=%x\n", scause, stval, user_pc);
 }
 
@@ -220,9 +221,20 @@ void map_page(uint32_t *table1, uint32_t vaddr, paddr_t paddr, uint32_t flags) {
     table0[vpn0] = ((paddr / PAGE_SIZE) << 10) | flags | PAGE_V;
 }
 
+__attribute__((naked)) void user_entry(void) {
+    __asm__ __volatile__(
+        "csrw sepc, %[sepc]        \n"
+        "csrw sstatus, %[sstatus]  \n"
+        "sret                      \n"
+        :
+        : [sepc] "r" (USER_BASE),
+          [sstatus] "r" (SSTATUS_SPIE)
+    );
+}
+
 struct process procs[PROCS_MAX]; // All process control structures
 
-struct process *create_process(uint32_t pc) {
+struct process *create_process(const void *image, size_t image_size) {
     // Find unused process structs and use that for the newly created process
     struct process *proc = NULL;
     int i;
@@ -247,19 +259,36 @@ struct process *create_process(uint32_t pc) {
     *--sp = 0;                      // s2
     *--sp = 0;                      // s1
     *--sp = 0;                      // s0
-    *--sp = (uint32_t) pc;          // ra // Process executable i.e task to be done by process
+    *--sp = (uint32_t) user_entry;  // ra // Process executable i.e task to be done by process
 
-    uint32_t *page_table = (uint32_t *) alloc_pages(1);
+    uint32_t *kernel_page_table = (uint32_t *) alloc_pages(1);
+
+    // Map kernel pages
     for (paddr_t paddr = (paddr_t) __kernel_base;
         paddr < (paddr_t) __free_ram_end;
         paddr += PAGE_SIZE) {
-        map_page(page_table, paddr, paddr, PAGE_R | PAGE_W | PAGE_X);
+        map_page(kernel_page_table, paddr, paddr, PAGE_R | PAGE_W | PAGE_X);
+    }
+
+    // Map user pages i.e copy the raw user bytes embedded in kernel bin
+    // into the user pages 
+    for (uint32_t off = 0; off < image_size; off += PAGE_SIZE) {
+        paddr_t user_page = alloc_pages(1);
+
+        //Handle case where the data to be copied is smaller than the page size
+        size_t remaining = image_size - off;
+        size_t copy_size = PAGE_SIZE <= remaining ? PAGE_SIZE : remaining;
+
+        // Fill and map the page
+        memcpy((void *) user_page, image + off, copy_size);
+        map_page(kernel_page_table , USER_BASE + off, user_page,
+                PAGE_U | PAGE_R | PAGE_W | PAGE_X); // Adding user flag to the page
     }
     // Initialize fields.
     proc->pid = i + 1;
     proc->state = PROC_RUNNABLE;
     proc->sp = (uint32_t) sp;
-    proc->page_table = page_table;
+    proc->page_table = kernel_page_table;
     return proc;
 }
 
@@ -338,15 +367,13 @@ void kernel_main(void) {
 
     WRITE_CSR(stvec, (uint32_t) kernel_entry);
 
-    idle_proc = create_process((uint32_t) NULL);
+    idle_proc = create_process(NULL, 0);
     idle_proc->pid = -1; //IDLE process proc id
     current_proc = idle_proc;
 
-    proc_a = create_process((uint32_t) proc_a_entry);
-    proc_b = create_process((uint32_t) proc_b_entry);
-    
+    create_process(_binary_shell_bin_start, (size_t) _binary_shell_bin_size);
     yield();
-    PANIC("unreachable here!");
+    PANIC("Switched to idle process");
 }
 
 __attribute__((section(".text.boot")))

@@ -8,9 +8,12 @@
 #define PAGE_X    (1 << 3)   // Executable
 #define PAGE_U    (1 << 4)   // User (accessible in user mode)
 
-#define PROCS_MAX 8     // Max processes that are runnable
-#define PROC_UNUSED   0 // Unused PCB(Process Control Block)
-#define PROC_RUNNABLE 1 // Runnable Process
+#define PROCS_MAX 8          // Max processes that are runnable
+#define PROC_UNUSED   0      // Unused PCB(Process Control Block)
+#define PROC_RUNNABLE 1      // Runnable Process
+
+#define USER_BASE 0x1000000
+#define SSTATUS_SPIE (1 << 5)
 
 struct sbiret {
     long error;
