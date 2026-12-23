@@ -2,7 +2,15 @@
 ENTRY(boot)
 
 SECTIONS {
-    . = 0x80200000;
+    /*  0x80000000 – Beginning of RAM
+        OpenSBI firmware region
+        Firmware executes in M-mode and provides the SBI interface to the supervisor-mode kernel.
+
+        0x80200000 – Kernel entry
+        S-mode kernel
+        OpenSBI transfers control to the operating-system kernel here.
+    */
+    . = 0x80000000;
     __kernel_base = .;
 
     .text :{

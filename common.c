@@ -16,10 +16,11 @@ void printf(const char *fmt, ...) {
                 case '%': // Prints '%'
                     putchar('%');
                     break;
-                case 's': // Prints a Null terminated string
+                case 's': { // Prints a Null terminated string
                     const char *s = va_arg(vargs, const char *);
                     while(*s) putchar(*s++);
                     break;
+                }
                 case 'd': { // Prints a integer in decimal 
                     int value = va_arg(vargs, int);
 

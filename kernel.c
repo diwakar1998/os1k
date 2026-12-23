@@ -13,6 +13,11 @@ extern char _binary_shell_bin_start[], _binary_shell_bin_size[];
 struct process *current_proc;   // Process that is currently running
 struct process *idle_proc;      // Idle process
 
+
+/*
+
+// Not used without opensbi
+
 struct sbiret sbi_call(long arg0, long arg1, long arg2, long arg3, long arg4,
                        long arg5, long fid, long eid) {
     register long a0 __asm__("a0") = arg0;  // Args used for the 
@@ -32,14 +37,22 @@ struct sbiret sbi_call(long arg0, long arg1, long arg2, long arg3, long arg4,
 
     return (struct sbiret){.error = a0, .value = a1};
 }
+*/
 
-void putchar(char ch){
-    sbi_call(ch, 0, 0, 0, 0, 0, 0, 1 /* Console Putchar in OpenSBI will be invoked*/);
-}
+#define UART0 0x10000000u
+#define UART_DATA (*(volatile uint8_t *)(UART0 + 0))
+#define UART_LSR  (*(volatile uint8_t *)(UART0 + 5))
 
-long getchar(void) {
-    struct sbiret ret = sbi_call(0, 0, 0, 0, 0, 0, 0, 2);
-    return ret.error;
+void putchar(char ch) { while (!(UART_LSR & 0x20)) ; UART_DATA = ch; }
+long getchar(void)
+{
+    if (UART_LSR & 0x01) {
+        char ch = UART_DATA;
+        putchar(ch);       // Echo received character
+        return ch;
+    }
+
+    return -1;
 }
 
 void handle_syscall(struct trap_frame *f) {
@@ -84,7 +97,7 @@ void handle_trap(struct trap_frame *f) {
 
 __attribute__((naked))
 __attribute__((aligned(4)))
-void kernel_entry(void) {
+void kernel_trap_entry(void) {
     __asm__ __volatile__(
                             // Save registers in stack
         // Retrieve the kernel stack of running process from sscratch
@@ -310,6 +323,9 @@ struct process *create_process(const void *image, size_t image_size) {
         map_page(kernel_page_table, paddr, paddr, PAGE_R | PAGE_W | PAGE_X);
     }
 
+    // Map UART MMIO region
+    map_page(kernel_page_table,UART0,UART0,PAGE_R | PAGE_W);
+
     // Map user pages i.e copy the raw user bytes embedded in kernel bin
     // into the user pages 
     for (uint32_t off = 0; off < image_size; off += PAGE_SIZE) {
@@ -377,23 +393,30 @@ void yield(void) {
     switch_context(&prev->sp, &next->sp);
 }
 
-struct process *proc_a;
-struct process *proc_b;
-
-void proc_a_entry(void) {
-    printf("starting process A\n");
-    while (1) {
-        putchar('A');
-        yield();
-    }
+__attribute__((aligned(4))) void m_trap(void) {
+    printf("M trap: mcause=%x mepc=%x mtval=%x\n",
+           READ_CSR(mcause), READ_CSR(mepc), READ_CSR(mtval));
+    for (;;);
 }
 
-void proc_b_entry(void) {
-    printf("starting process B\n");
-    while (1) {
-        putchar('B');
-        yield();
-    }
+void start(void) {
+    WRITE_CSR(mtvec, (uint32_t) m_trap);
+    uint32_t x = READ_CSR(mstatus);
+    x &= ~(3u << 11); x |= (1u << 11);          // previous mode = supervisor
+    WRITE_CSR(mstatus, x);
+    WRITE_CSR(mepc, (uint32_t) kernel_main);
+    WRITE_CSR(satp, 0);
+    WRITE_CSR(medeleg, 0xffff);
+    WRITE_CSR(mideleg, 0xffff);
+    WRITE_CSR(mcounteren, READ_CSR(mcounteren) | 2);   // S-mode may read time
+    WRITE_CSR(0x31a, READ_CSR(0x31a) | (1u << 31));    // menvcfgh.STCE, for Stage 3
+    WRITE_CSR(pmpaddr0, 0xffffffff);
+    WRITE_CSR(pmpcfg0, 0xf);                           // TOR, read/write/execute
+    __asm__ __volatile__("mret");
+}
+
+void loop(){
+    
 }
 
 void kernel_main(void) {
@@ -402,7 +425,7 @@ void kernel_main(void) {
 
     printf("\n\n");
 
-    WRITE_CSR(stvec, (uint32_t) kernel_entry);
+    WRITE_CSR(stvec, (uint32_t) kernel_trap_entry);
 
     idle_proc = create_process(NULL, 0);
     idle_proc->pid = 0; //IDLE process proc id
@@ -418,7 +441,7 @@ __attribute__((naked))
 void boot(void) {
     __asm__ __volatile__(
         "mv sp, %[stack_top]\n" // Set the stack pointer
-        "j kernel_main\n"       // Jump to the kernel main function
+        "j start\n"       // Jump to the kernel main function
         :
         : [stack_top] "r" (__stack_top) // Pass the stack top address as %[stack_top]
     );

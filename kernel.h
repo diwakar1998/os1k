@@ -85,3 +85,4 @@ struct process {
     } while (0)
 
 void yield();
+void kernel_main(void);

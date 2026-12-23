@@ -1,4 +1,16 @@
 QEMU     = qemu-system-riscv32
+
+QEMU_COMMON = -machine virt \
+              -bios none \
+              -m 128M \ # Optional flag sets ram size to linker script's RAM boundaries
+              -smp 1 \
+              -nographic \
+              -serial mon:stdio \
+              --no-reboot
+
+QEMU_DEBUG = -d unimp,guest_errors,int,cpu_reset \
+             -D $(BUILD)/qemu.log
+
 CC       = clang
 OBJCOPY  = /usr/bin/llvm-objcopy
 BUILD    = build
@@ -31,9 +43,11 @@ $(BUILD):
 
 # 3. Run in QEMU
 run: $(BUILD)/kernel.elf
-	$(QEMU) -machine virt -bios default -nographic -serial mon:stdio --no-reboot \
-		-d unimp,guest_errors,int,cpu_reset -D $(BUILD)/qemu.log \
-		-kernel $<
+	$(QEMU) $(QEMU_COMMON) $(QEMU_DEBUG) -kernel $<
+
+debug: $(BUILD)/kernel.elf
+	$(QEMU) $(QEMU_COMMON) $(QEMU_DEBUG) \
+		-s -S -kernel $<
 
 clean:
 	rm -rf $(BUILD)
