@@ -1,4 +1,4 @@
-#include "user.h"
+#include "../include/user.h"
 
 void main(void) {
     while (1) {
@@ -25,6 +25,8 @@ prompt:
             printf("Exit\n");
             exit();
         }
+        else if(strcmp(cmdline, "timer") == 0)
+            read_timer();
         else
             printf("unknown command: %s\n", cmdline);
     }

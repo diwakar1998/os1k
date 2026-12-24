@@ -1,4 +1,4 @@
-#include "user.h"
+#include "../include/user.h"
 
 extern char __stack_top[];
 
@@ -20,8 +20,16 @@ void putchar(char ch) {
     syscall(SYS_PUTCHAR, ch, 0, 0);
 }
 
-int  getchar(void){
-    return syscall(SYS_GETCHAR, 0, 0, 0);
+int getchar(void) {
+    int ch;
+    do {
+        ch = syscall(SYS_GETCHAR, 0, 0, 0);
+    } while (ch < 0);
+    return ch;
+}
+
+void read_timer(void) {
+    syscall(SYS_GETTIME,0,0,0);
 }
 
 __attribute__((noreturn)) void exit(void) {
