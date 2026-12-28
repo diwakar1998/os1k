@@ -119,12 +119,6 @@ struct process *create_process(const void *image, size_t image_size) {
     return proc;
 }
 
-void delay(void) {
-    for (int i = 0; i < 30000000; i++) {
-        __asm__ __volatile__("nop");
-    }
-}
-
 void yield(void) {
     struct process *next = idle_proc;
     for (int i = 0; i < PROCS_MAX; i++) {
@@ -149,5 +143,9 @@ void yield(void) {
         : [satp] "r" (SATP_SV32 | ((uint32_t) next->page_table / PAGE_SIZE)),
           [sscratch] "r" ((uint32_t) &next->stack[sizeof(next->stack)])
     );
+    // For Debugging Purpose
+    // printf("Switching to PID %d, sscratch=%x\n",
+    //    next->pid,
+    //    (uint32_t)&next->stack[sizeof(next->stack)]);
     switch_context(&prev->sp, &next->sp);
 }

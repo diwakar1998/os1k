@@ -1,8 +1,7 @@
 QEMU     = qemu-system-riscv32
 
-# Optional flag sets ram size to linker script's RAM boundaries
 QEMU_COMMON = -machine virt \
-			  -cpu max	\
+              -cpu max \
               -bios none \
               -m 128M \
               -smp 1 \
@@ -29,35 +28,41 @@ KERNEL_SRCS = kernel/boot.c \
               kernel/uart.c \
               lib/common.c
 
-USER_SRCS   = user/shell.c \
-              user/user.c \
-              lib/common.c
-
-KERNEL_HDRS = $(INC_DIR)/kernel.h $(INC_DIR)/common.h
 USER_HDRS   = $(INC_DIR)/user.h $(INC_DIR)/common.h
+KERNEL_HDRS = $(INC_DIR)/kernel.h $(INC_DIR)/common.h
+
+# Every user program: one entry per user/<name>.c
+USER_NAMES = shell process_a process_b process_c process_d
+USER_OBJS  = $(USER_NAMES:%=$(BUILD)/%.bin.o)
+
+# Keep intermediate .elf and .bin files (useful for debugging)
+.SECONDARY:
 
 .PHONY: all run debug clean
 
 all: $(BUILD)/kernel.elf
 
-# 1. Build user shell ELF -> raw binary -> linkable object
-$(BUILD)/shell.elf: $(USER_SRCS) $(USER_HDRS) user.ld | $(BUILD)
-	$(CC) $(CFLAGS) -Wl,-Tuser.ld -Wl,-Map=$(BUILD)/shell.map -o $@ $(USER_SRCS)
+# Build any user program from user/<name>.c
+$(BUILD)/%.elf: user/%.c user/user.c lib/common.c $(USER_HDRS) user.ld | $(BUILD)
+	$(CC) $(CFLAGS) -Wl,-Tuser.ld -Wl,-Map=$(BUILD)/$*.map -o $@ $< user/user.c lib/common.c
 
-$(BUILD)/shell.bin: $(BUILD)/shell.elf
+# Convert user ELFs to raw binaries
+$(BUILD)/%.bin: $(BUILD)/%.elf
 	$(OBJCOPY) --set-section-flags .bss=alloc,contents -O binary $< $@
 
-$(BUILD)/shell.bin.o: $(BUILD)/shell.bin
-	cd $(BUILD) && $(OBJCOPY) -Ibinary -Oelf32-littleriscv shell.bin shell.bin.o
+# Convert raw binaries to linkable ELF objects
+$(BUILD)/%.bin.o: $(BUILD)/%.bin
+	cd $(BUILD) && $(OBJCOPY) -Ibinary -Oelf32-littleriscv $*.bin $*.bin.o
 
-# 2. Build kernel ELF with embedded shell binary
-$(BUILD)/kernel.elf: $(KERNEL_SRCS) $(KERNEL_HDRS) $(BUILD)/shell.bin.o kernel.ld | $(BUILD)
-	$(CC) $(CFLAGS) -Wl,-Tkernel.ld -Wl,-Map=$(BUILD)/kernel.map -o $@ $(KERNEL_SRCS) $(BUILD)/shell.bin.o
+# Build kernel with all embedded user binaries
+$(BUILD)/kernel.elf: $(KERNEL_SRCS) $(KERNEL_HDRS) $(USER_OBJS) kernel.ld | $(BUILD)
+	$(CC) $(CFLAGS) -Wl,-Tkernel.ld -Wl,-Map=$(BUILD)/kernel.map -o $@ \
+		$(KERNEL_SRCS) $(USER_OBJS)
 
 $(BUILD):
 	mkdir -p $(BUILD)
 
-# 3. Run in QEMU
+# Run in QEMU
 run: $(BUILD)/kernel.elf
 	$(QEMU) $(QEMU_COMMON) $(QEMU_DEBUG) -kernel $<
 

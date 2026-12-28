@@ -36,6 +36,7 @@ __attribute__((noreturn)) void exit(void) {
     syscall(SYS_EXIT, 0, 0, 0);
     for (;;); // Will not hit this point
 }
+
 __attribute__((section(".text.start")))
 __attribute__((naked))
 void start(void) {

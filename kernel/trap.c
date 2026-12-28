@@ -37,6 +37,12 @@ void handle_interrupt(struct trap_frame *f, uint32_t cause) {
 }
 
 void handle_trap(struct trap_frame *f) {
+    // For debugging
+    // printf("Trap: scause=%x, sstatus=%x, sscratch=%x, syscall=%d\n",
+    //    READ_CSR(scause),
+    //    READ_CSR(sstatus),
+    //    READ_CSR(sscratch),
+    //    f->a3);
     uint32_t scause = READ_CSR(scause);
     uint32_t stval = READ_CSR(stval);
     uint32_t user_pc = READ_CSR(sepc);

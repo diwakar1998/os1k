@@ -27,7 +27,8 @@ void sstc_timer_init(void) {
 }
 
 void intr_timer(void) {
-    printf("Timer interrupt triggered");
+    // printf("Timer interrupt triggered\n");
     uint64_t now = read_time();
     write_stimecmp(now + SCHEDULE_TICK);
+    yield();
 }
